@@ -4,6 +4,7 @@ import React, { createElement } from 'react';
 import { render } from 'react-email';
 import { AlbumInviteEmail } from 'src/emails/album-invite.email.js';
 import { AlbumUpdateEmail } from 'src/emails/album-update.email.js';
+import { withBrandLogo } from 'src/emails/components/brand-logo.js';
 import { TestEmail } from 'src/emails/test.email.js';
 import { WelcomeEmail } from 'src/emails/welcome.email.js';
 import { LoggingRepository } from 'src/repositories/logging.repository.js';
@@ -130,8 +131,17 @@ export class EmailRepository {
       cid: attachment.cid,
     }));
 
+    const branded = withBrandLogo(html);
+
     try {
-      return transport.sendMail({ to, from, subject, html, text, attachments });
+      return transport.sendMail({
+        to,
+        from,
+        subject,
+        html: branded.html,
+        text,
+        attachments: [...(attachments ?? []), ...branded.attachments],
+      });
     } finally {
       transport.close();
     }
