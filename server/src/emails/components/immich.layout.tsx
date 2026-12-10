@@ -2,6 +2,7 @@ import * as React from 'react';
 import { Body, Container, Font, Head, Hr, Html, Img, Preview, Section, Tailwind, Text } from 'react-email';
 // @ts-expect-error
 import tailwindPresetEmail from 'tailwindcss-preset-email';
+import { brandLogo } from 'src/emails/components/brand-logo.js';
 import { ImmichFooter } from 'src/emails/components/footer.template.js';
 
 interface ImmichLayoutProps {
@@ -50,9 +51,11 @@ export const ImmichLayout = ({ children, preview }: ImmichLayoutProps) => (
           <Section className="my-6 p-12 border border-red-400 rounded-[50px] bg-gray-50">
             <Section className="flex justify-center mb-12">
               <Img
-                src="https://immich.app/img/immich-logo-inline-light.png"
-                className="h-12 antialiased rounded-none w-full"
-                alt="Immich"
+                src={brandLogo.src}
+                width={brandLogo.width}
+                height={brandLogo.height}
+                className="antialiased rounded-none"
+                alt={brandLogo.alt}
               />
             </Section>
 

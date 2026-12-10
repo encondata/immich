@@ -11,14 +11,26 @@ git merge upstream/main
 Branding work lives on the `custom-branding` branch. Whenever possible we
 **replace a file in place** (same path, same name, same pixel size) rather than
 editing code, so a merge from upstream only conflicts if upstream changes that
-same image.
+same image. New code lives in new files (`branding/`, `web/src/lib/branding/`,
+`server/src/emails/components/brand-logo*.ts`).
+
+Upstream code files this fork edits (a few lines each, all marked "custom branding"
+or using `appName` / `brandLogo`). These are the only places a merge can conflict on code:
+
+- `web/vite.config.ts`: the `custom:brand-logos` plugin
+- `web/static/manifest.json`: app name
+- `web/src/routes/+layout.svelte`, `web/src/routes/+layout.ts`,
+  `web/src/lib/components/pages/SharedLinkPage.svelte`, `SharedLinkErrorPage.svelte`: tab title
+- `server/src/emails/components/immich.layout.tsx`: email header logo
+- `server/src/repositories/email.repository.ts`: attach the email logo when sending
 
 ## Status
 
 | Area | State |
 |---|---|
 | Web app (favicons, PWA icons, in-app logos) | **Done**: HackSpaceLabs logo |
-| Server emails | Still Immich: needs the logo hosted at a public URL (see below) |
+| Web app name (installed app, browser tab) | **Done**: "HackSpaceLabs Photos" (home-screen label "HSL Photos") |
+| Email header logo | **Done**: HackSpaceLabs logo, sent inside the email |
 | Mobile app (app icons, splash, in-app logos) | **Done**: HackSpaceLabs logo (only shows if you build your own app) |
 | `design/`, docs site | Left as upstream on purpose |
 
@@ -29,7 +41,7 @@ same image.
 the same artwork as the PNGs in `~/Developer/Common_Elements`
 (`hsl-logo-full-transparent.png`, `hsl-h-transparent.png`).
 
-Every web and mobile logo file is generated from it:
+Every web, mobile and email logo file is generated from it:
 
 ```bash
 python3 branding/generate.py   # needs rsvg-convert (brew install librsvg) and macOS sips
@@ -55,8 +67,18 @@ Replaced in place (same name and size as upstream):
 | `web/static/manifest-icon-192.maskable.png` | 192×192 | installed PWA icon (`manifest.json`) | mark at 60% on white (maskable safe zone) |
 | `web/static/manifest-icon-512.maskable.png` | 512×512 | installed PWA icon and splash (`manifest.json`) | mark at 60% on white |
 
-Not changed: `web/static/manifest.json` still names the PWA "Immich" (`name`,
-`short_name`). Edit it if you want to rename the app.
+**App name.** The installed web app and browser tab say "HackSpaceLabs Photos":
+
+- `web/static/manifest.json`: `name` "HackSpaceLabs Photos", `short_name` "HSL Photos" (the home-screen label)
+- `web/src/lib/branding/index.ts`: `appName`, used for tab titles ("Photos - HackSpaceLabs Photos").
+  Four upstream files have a one-line change to use it in place of the literal "Immich":
+  `web/src/routes/+layout.svelte`, `web/src/routes/+layout.ts`,
+  `web/src/lib/components/pages/SharedLinkPage.svelte`, `SharedLinkErrorPage.svelte`
+
+To rename again, change both `manifest.json` and `appName`. "Immich" still appears
+in the app's translated text (for example in settings, onboarding and the "About" box)
+and in the server's API docs title. Those are text, not branding marks, and changing
+them would mean editing 56 English strings in `i18n/en.json` and every translation.
 
 **In-app logos come from a package, not this repo.** The top bar, login page,
 onboarding, shared-link pages, error page and upload overlay all use `<Logo>` or
@@ -82,8 +104,8 @@ imports to our files in `web/src/lib/branding/`:
 | any `*-dark.svg` variant | `logo-inline-dark.svg`: white wordmark, for dark mode |
 | any other variant (inline, stacked, FUTO) | `logo-inline-light.svg`: navy wordmark |
 
-That plugin plus its one line in the `plugins` list is the only upstream code
-this fork changes. If a future `@immich/ui` renames its logo files, the
+The plugin and its one line in the `plugins` list are the only changes to
+`web/vite.config.ts`. If a future `@immich/ui` renames its logo files, the
 plugin stops matching and the Immich logo comes back. Check the top bar after
 each upstream merge.
 
@@ -92,17 +114,27 @@ The inline logo is wider than Immich's (about 6:1 against 4:1) and keeps the
 the tagline, remove the tagline path from the wordmark group in
 `branding/hsl-logo.svg` and rerun the script.
 
-### Server: email templates (`server/src/emails/components/`): not done
+### Server: email header (`server/src/emails/`): done
 
-| File | Used for |
-|---|---|
-| `immich.layout.tsx` (line ~53) | header logo of every email; loads `https://immich.app/img/immich-logo-inline-light.png` from the internet |
-| `futo.layout.tsx` (line ~53) | same, FUTO-branded variant |
-| `footer.template.tsx` | app-store badges and "Immich project" link, from immich.app |
+Upstream's emails load the header logo from `https://immich.app/img/immich-logo-inline-light.png`.
+This fork sends the logo inside each email instead, so nothing has to be hosted publicly:
 
-Emails load the logo from a URL, not from a file, so to rebrand them the inline
-PNG must be hosted somewhere public (for example your own instance's web
-`static/` folder, or any public URL) and the `src=` changed to point at it.
+- `server/src/emails/components/brand-logo.data.ts`: the logo as a base64 PNG (590×96, shown at
+  295×48), **generated** by `branding/generate.py`
+- `server/src/emails/components/brand-logo.ts`: shows it as a `data:` image, so the admin
+  "email template preview" works, and `withBrandLogo()` swaps that for an inline attachment
+  (`cid:brand-logo`) when an email is sent, because many mail clients (Gmail included) block `data:` images
+- `server/src/emails/components/brand-logo.spec.ts`: tests for both
+- Upstream files changed: `immich.layout.tsx` (the header `<Img>`, a few lines) and
+  `server/src/repositories/email.repository.ts` (`sendEmail` calls `withBrandLogo`, a few lines)
+
+Left as upstream:
+
+- `footer.template.tsx`: the App Store and Google Play badges for the Immich app, and the
+  "Immich project is available under GNU AGPL v3" line. That line is the license notice
+  for the software, so it stays.
+- `futo.layout.tsx`: only used by the license email, which this server never sends.
+- Email text and subjects that mention Immich, such as "Test email from Immich".
 
 ### Mobile app (`mobile/`): done
 
