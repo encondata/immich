@@ -114,6 +114,12 @@ The inline logo is wider than Immich's (about 6:1 against 4:1) and keeps the
 the tagline, remove the tagline path from the wordmark group in
 `branding/hsl-logo.svg` and rerun the script.
 
+**Privacy policy.** `web/static/privacy.html` is a short privacy page served at
+`https://photos.hackspacelabs.com/privacy.html`. Google's OAuth consent screen
+(the "Sign in with Google" setup in the Immich Cloud project) links to it, and
+Google needs that link before the app can be published. It's a new file, so
+upstream merges never touch it.
+
 ### Server: email header (`server/src/emails/`): done
 
 Upstream's emails load the header logo from `https://immich.app/img/immich-logo-inline-light.png`.
