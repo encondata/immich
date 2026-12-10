@@ -19,7 +19,7 @@ same image.
 |---|---|
 | Web app (favicons, PWA icons, in-app logos) | **Done**: HackSpaceLabs logo |
 | Server emails | Still Immich: needs the logo hosted at a public URL (see below) |
-| Mobile app | Still Immich: only matters if you build your own app (see below) |
+| Mobile app (app icons, splash, in-app logos) | **Done**: HackSpaceLabs logo (only shows if you build your own app) |
 | `design/`, docs site | Left as upstream on purpose |
 
 ## Source artwork
@@ -29,15 +29,16 @@ same image.
 the same artwork as the PNGs in `~/Developer/Common_Elements`
 (`hsl-logo-full-transparent.png`, `hsl-h-transparent.png`).
 
-Every web logo file is generated from it:
+Every web and mobile logo file is generated from it:
 
 ```bash
 python3 branding/generate.py   # needs rsvg-convert (brew install librsvg) and macOS sips
 ```
 
 To change the logo later, replace `branding/hsl-logo.svg` and rerun the script.
-The script expects the SVG's first `<g>` to be the mark (in the box 0,0 to
-1000,934) and the wordmark to be `<g fill="#01355D">`. A logo with a different
+The script expects the SVG's first `<g>` to be the mark and the wordmark to be
+`<g fill="#01355D">`, with paths using only absolute M/L/C/Q/Z commands (it
+measures them itself). A logo with a different
 layout needs those values updated in `generate.py`.
 
 ## Where each logo lives
@@ -103,42 +104,60 @@ Emails load the logo from a URL, not from a file, so to rebrand them the inline
 PNG must be hosted somewhere public (for example your own instance's web
 `static/` folder, or any public URL) and the `src=` changed to point at it.
 
-### Mobile app (`mobile/`): not done
+### Mobile app (`mobile/`): done
 
-**Source images** in `mobile/assets/`, used directly by the Flutter code:
+Every file below is replaced in place by `branding/generate.py` (same path, name
+and pixel size, except where noted), so no Dart, Gradle or Xcode file changes.
+Flutter isn't needed: the script draws the platform icons itself rather than
+running `flutter_launcher_icons` / `flutter_native_splash`. Their configs in
+`pubspec.yaml` and `flutter_native_splash.yaml` still point at the same file
+names, so running those tools later gives the same result.
 
-| File | Size | Used for |
+**Flutter assets** in `mobile/assets/`, used directly by the app's widgets:
+
+| File | Used for | Generated as |
 |---|---|---|
-| `immich-logo.png` | 2366×2318 | in-app logo (`lib/widgets/common/immich_logo.dart`, splash screen, login spinner, profile menu) and Android launcher source |
-| `immich-logo.svg` | vector | master copy of the mark |
-| `immich-logo-inline-light.svg` / `-dark.svg` (+ `.png`) | 3038×742 | app bar title (`lib/widgets/common/immich_sliver_app_bar.dart`) |
-| `immich-text-light.png` / `-dark.png` | 2587×645 | wordmark on splash and menu (`immich_title_text.dart`, `app_bar_dialog.dart`) |
-| `immich-logo-w-bg.png` | 2366×2318 | iOS app icon source (`pubspec.yaml` → `flutter_launcher_icons`) |
-| `immich-logo-android-adaptive-icon.png` | 324×324 | Android adaptive-icon foreground source (`pubspec.yaml`) |
-| `immich-logo-w-bg-android.png` | 3072×3072 | Android icon with background (store listing) |
-| `immich-splash.png` | 320×320 | launch splash (`flutter_native_splash.yaml`) |
-| `immich-splash-android12.png` | 1152×1152 | Android 12+ launch splash (`flutter_native_splash.yaml`) |
-| `immich-logo.json` | — | animated logo (Lottie), not used by the app code |
+| `immich-logo.png` (2366×2318) | in-app logo (`lib/widgets/common/immich_logo.dart`, splash screen, login spinner, profile menu) | mark, transparent |
+| `immich-logo.svg` | master copy of the mark (not loaded by the app) | mark, square |
+| `immich-logo-inline-light.svg` / `-dark.svg` | app bar title (`lib/widgets/common/immich_sliver_app_bar.dart`, 40 px tall) | full logo; dark has a white wordmark |
+| `immich-logo-inline-light.png` / `-dark.png` | not loaded by the app | full logo, 3038 wide (**height now 494**, to keep our proportions) |
+| `immich-text-light.png` / `-dark.png` | wordmark on splash and menu (`immich_title_text.dart` tints it to the theme colour, `app_bar_dialog.dart`) | wordmark only, 2587 wide (**height now 338**) |
+| `immich-logo-w-bg.png`, `immich-logo-w-bg-android.png` | icon sources for `flutter_launcher_icons`, store listing | mark at 80% on white |
+| `immich-logo-android-adaptive-icon.png` (324) | adaptive-icon foreground source | mark at 46%, transparent |
+| `immich-splash.png` (320) | launch splash source | mark, transparent |
+| `immich-splash-android12.png` (1152) | Android 12+ splash source | mark at 46%, transparent |
+| `immich-logo.json` | animated logo (Lottie), not used by the app | **left as Immich** |
 
-**Generated platform icons.** These are produced from the sources above by
-`dart run flutter_launcher_icons` and `dart run flutter_native_splash:create`
-(run inside `mobile/`, needs Flutter). To rebrand: render the sources from
-`branding/hsl-logo.svg` (same names and sizes), then regenerate:
+Our logo is about 6:1 wide, against Immich's 4:1. In the app bar it is 40 px tall
+and scales down if the bar is too narrow, so the tagline is very small there.
 
-- iOS: `mobile/ios/Runner/Assets.xcassets/AppIcon.appiconset/*.png` (16–1024 px) and `LaunchImage.imageset/LaunchImage*.png`
-- Android launcher: `mobile/android/app/src/main/res/mipmap-*/ic_launcher.png`
-- Android splash: `mobile/android/app/src/main/res/drawable*/splash.png`, `android12splash.png`, `background.png`
+**Android** (`mobile/android/app/src/main/res/`):
 
-**Hand-made Android files** (not generated; redraw by hand):
+- `mipmap-{m,h,xh,xxh,xxxh}dpi/ic_launcher.png`: legacy launcher icon, mark at 92%, transparent
+- `drawable/ic_launcher_foreground.xml`: adaptive-icon foreground (Android 8+), the mark's
+  own paths as a vector, scaled to 46% so it stays inside the 66dp safe zone. The background
+  stays white (`values/colors.xml` → `ic_launcher_background`, unchanged).
+- `drawable/ic_launcher_monochrome.xml`: themed icon (Android 13+), same paths in white
+- `drawable-*/notification_icon.png`: status-bar icon, white silhouette of the mark
+- `drawable-*/splash.png`: pre-Android 12 splash, mark, transparent
+- `drawable-*/android12splash.png`, `drawable-night-*/android12splash.png`: Android 12+ splash, mark at 46%
+- `drawable*/background.png`, `launch_background.xml`: splash background colours, **unchanged** (`#f6f8fe` light, black dark)
+- Store icons: `mobile/android/fastlane/metadata/android/en-US/images/icon.png`,
+  `mobile/android/metadata/en-US/images/icon.png`, mark at 70% on white
 
-- `mobile/android/app/src/main/res/drawable/ic_launcher_foreground.xml`: vector adaptive-icon foreground (the coloured mark as Android path data), used by `mipmap-anydpi-v26/ic_launcher.xml`
-- `mobile/android/app/src/main/res/drawable/ic_launcher_monochrome.xml`: Android 13 themed icon
-- `mobile/android/app/src/main/res/drawable-*/notification_icon.png`: status-bar notification icon, white on transparent (24–96 px)
-- Store listing icons: `mobile/android/fastlane/metadata/android/en-US/images/icon.png`, `mobile/android/metadata/en-US/images/icon.png`
+**iOS** (`mobile/ios/Runner/Assets.xcassets/`):
 
-You only need the mobile part if you build your own mobile app. The stock
-Immich app from the app stores works with a rebranded server, but it keeps the
-Immich logo.
+- `AppIcon.appiconset/*.png` (16 to 1024 px, each named by its size): mark at 75% on white. `Contents.json` is unchanged.
+- `LaunchImage.imageset/LaunchImage{,@2x,@3x}.png`: launch screen, mark, transparent
+- `LaunchBackground.imageset`: background colours, **unchanged**
+
+**Not rebranded on mobile:** the app's name ("Immich" on the home screen: Android `@string/app_name`,
+iOS `PRODUCT_NAME` in the Xcode project), its bundle ID, and text such as
+"Immich" in translations. Only the artwork is changed.
+
+You only see any of this if you build and install your own copy of the app. The
+stock Immich app from the app stores works with a rebranded server, but it keeps
+the Immich logo.
 
 ### Design source files (`design/`): left alone
 
