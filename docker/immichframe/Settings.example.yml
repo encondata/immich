@@ -1,0 +1,27 @@
+# Copy to Settings.yml (git ignores it, since it holds the API key) and fill in.
+# Full list of settings: https://immichframe.dev/docs/getting-started/configuration
+General:
+  Interval: 45
+  TransitionDuration: 2
+  Layout: splitview
+  ShowClock: true
+  ShowPhotoDate: true
+  ShowImageLocation: true
+  ShowAlbumName: true
+  ShowProgressBar: true
+  PhotoDateFormat: MM/dd/yyyy
+  Language: en
+  UnitSystem: imperial
+Accounts:
+  # Immich as seen from inside the Docker network
+  - ImmichServerUrl: http://immich-server:2283
+    # API key from Immich > Account Settings > API Keys. It needs: album.read,
+    # album.statistics, asset.view, asset.read, asset.statistics, face.read,
+    # memory.read, person.read, person.statistics, tag.read
+    ApiKey: 'replace-me'
+    ShowMemories: false
+    ShowFavorites: false
+    ShowVideos: false
+    # Show only these albums (album UUIDs from the Immich URL). Leave out for all photos.
+    # Albums:
+    #   - 00000000-0000-0000-0000-000000000000

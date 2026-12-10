@@ -1,0 +1,105 @@
+#
+# Add-ons for our Immich deployment. Layered on top of the stock docker-compose.yml,
+# which stays untouched so upstream releases still merge cleanly.
+#
+#   cd docker
+#   docker compose -f docker-compose.yml -f docker-compose.addons.yml up -d
+#
+# Each add-on sits behind a compose profile, so it only starts when you list it in
+# COMPOSE_PROFILES in .env (for example COMPOSE_PROFILES=power-tools,frame,public-proxy).
+# The variables are described in addons.example.env; setup steps are in ADDONS.md.
+#
+
+services:
+  # Workflows are built into Immich v3. This adds the folder that external
+  # WebAssembly plugins are loaded from (one sub-folder per plugin, each with a
+  # manifest.json and its .wasm file). Loading stays off until
+  # IMMICH_ALLOW_EXTERNAL_PLUGINS=true is set in .env.
+  immich-server:
+    environment:
+      IMMICH_ALLOW_EXTERNAL_PLUGINS: ${IMMICH_ALLOW_EXTERNAL_PLUGINS:-false}
+      IMMICH_PLUGINS_INSTALL_FOLDER: /plugins
+    volumes:
+      - ${IMMICH_PLUGINS_LOCATION:-./plugins}:/plugins:ro
+
+  # Immich Power Tools: bulk cleanup, date offsets, missing locations, merging people.
+  # It reads Immich's Postgres directly, so it gets the same DB credentials as Immich.
+  power-tools:
+    profiles: [power-tools]
+    container_name: immich_power_tools
+    image: ghcr.io/immich-power-tools/immich-power-tools:${POWER_TOOLS_VERSION:-latest}
+    environment:
+      IMMICH_URL: http://immich-server:2283
+      EXTERNAL_IMMICH_URL: ${IMMICH_EXTERNAL_URL:-http://localhost:2283}
+      IMMICH_API_KEY: ${POWER_TOOLS_API_KEY:-}
+      DB_HOST: database
+      DB_PORT: 5432
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_DATABASE_NAME: ${DB_DATABASE_NAME}
+      JWT_SECRET: ${POWER_TOOLS_JWT_SECRET:-}
+      SECURE_COOKIE: ${POWER_TOOLS_SECURE_COOKIE:-false}
+      POWER_TOOLS_ENDPOINT_URL: ${POWER_TOOLS_EXTERNAL_URL:-}
+      AI_API_KEY: ${POWER_TOOLS_AI_API_KEY:-}
+      AI_BASE_URL: ${POWER_TOOLS_AI_BASE_URL:-https://api.openai.com/v1}
+      AI_MODEL: ${POWER_TOOLS_AI_MODEL:-gpt-4o-mini}
+    volumes:
+      - power-tools-data:/app/data
+    ports:
+      - '${POWER_TOOLS_PORT:-8001}:3000'
+    depends_on:
+      - immich-server
+      - database
+    restart: always
+    healthcheck:
+      test: wget -qO- http://localhost:3000/api/health || exit 1
+      start_period: 20s
+
+  # ImmichFrame: slideshow for a spare monitor or digital frame.
+  # Its settings (server URL, API key, albums, look) live in ./immichframe/Settings.yml,
+  # copied from Settings.example.yml. After the first start the admin page at /admin
+  # takes over, unless IMMICHFRAME_CONFIG_SOURCE=file.
+  immichframe:
+    profiles: [frame]
+    container_name: immichframe
+    image: ghcr.io/immichframe/immichframe:${IMMICHFRAME_VERSION:-latest}
+    environment:
+      TZ: ${TZ:-Etc/UTC}
+      IMMICHFRAME_ADMIN_PASSWORD: ${IMMICHFRAME_ADMIN_PASSWORD:-}
+      IMMICHFRAME_CONFIG_SOURCE: ${IMMICHFRAME_CONFIG_SOURCE:-database}
+    volumes:
+      - ./immichframe:/app/Config
+    ports:
+      - '${IMMICHFRAME_PORT:-8080}:8080'
+    depends_on:
+      - immich-server
+    restart: on-failure
+
+  # Immich Public Proxy: serves shared links and albums to the internet while Immich
+  # itself stays on the internal network or VPN. Read-only; it needs no API key.
+  # Point your reverse proxy's public hostname at this port, and set Immich's
+  # Administration > Settings > Server > External domain to IPP_PUBLIC_URL.
+  immich-public-proxy:
+    profiles: [public-proxy]
+    container_name: immich_public_proxy
+    image: alangrainger/immich-public-proxy:${IPP_VERSION:-latest}
+    environment:
+      IMMICH_URL: http://immich-server:2283
+      PUBLIC_BASE_URL: ${IPP_PUBLIC_URL:-}
+    ports:
+      - '${PUBLIC_PROXY_PORT:-3000}:3000'
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges
+    depends_on:
+      - immich-server
+    restart: always
+    healthcheck:
+      test: curl -sf -m 4 http://localhost:3000/share/healthcheck -o /dev/null || exit 1
+      start_period: 10s
+      timeout: 5s
+
+volumes:
+  power-tools-data:
