@@ -83,6 +83,23 @@ const cspManifest = (): Plugin => ({
   },
 });
 
+// Custom branding (see BRANDING.md): serve our logos in place of the ones @immich/ui bundles.
+const brandingDir = path.resolve(import.meta.dirname, 'src/lib/branding');
+const immichUiLogo = /(?:^|\/)assets\/immich-logo(-[a-z-]+)?\.svg$/;
+const brandLogos = (): Plugin => ({
+  name: 'custom:brand-logos',
+  enforce: 'pre',
+  resolveId(source, importer) {
+    const match = immichUiLogo.exec(source);
+    if (!match || !importer?.includes('@immich/ui')) {
+      return;
+    }
+    const variant = match[1] ?? '';
+    const file = variant ? `logo-inline-${variant.includes('dark') ? 'dark' : 'light'}.svg` : 'logo.svg';
+    return path.join(brandingDir, file);
+  },
+});
+
 const notFoundGetLine = /^404 (GET|HEAD) /;
 
 const testing = (): Plugin => ({
@@ -141,6 +158,7 @@ export default defineConfig({
     proxy,
   },
   plugins: [
+    brandLogos(),
     enhancedImages(),
     tailwindcss(),
     sveltekit({

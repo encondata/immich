@@ -13,42 +13,54 @@ Branding work lives on the `custom-branding` branch. Whenever possible we
 editing code, so a merge from upstream only conflicts if upstream changes that
 same image.
 
-## What to supply
+## Status
 
-| Artwork | Format | Used for |
-|---|---|---|
-| **Logo mark** (the symbol alone) | SVG, square viewBox | web favicon, web logo, mobile in-app logo |
-| **Logo mark, app icon** | PNG, 1024×1024 or larger, square, no transparency at the edges you want filled | iOS/Android app icons, PWA icons, Apple touch icon |
-| **Logo mark, padded for Android** | PNG, 1024×1024, transparent, mark inside the centre ~66% | Android adaptive-icon foreground (Android crops the outer third) |
-| **Inline logo** (mark + name, side by side), light and dark | SVG | web top bar, shared-link pages, mobile app bar |
-| **Stacked logo** (mark above name), light and dark | SVG | optional, used by the docs site only |
-| **Wordmark** (name only), light and dark | PNG, ~2600×650 | mobile splash and menu |
-| **Monochrome mark** | SVG or PNG, white on transparent | Android notification icon and Android 13 themed icon |
+| Area | State |
+|---|---|
+| Web app (favicons, PWA icons, in-app logos) | **Done**: HackSpaceLabs logo |
+| Server emails | Still Immich: needs the logo hosted at a public URL (see below) |
+| Mobile app | Still Immich: only matters if you build your own app (see below) |
+| `design/`, docs site | Left as upstream on purpose |
 
-"Light" means artwork for a light background (dark ink). "Dark" means artwork
-for a dark background.
+## Source artwork
 
-From the SVG and the 1024 PNG alone we can generate everything else. The
-separate light, dark, inline and monochrome versions are only needed if they
-look different from the plain mark.
+`branding/hsl-logo.svg` is the master: the HackSpaceLabs inline logo in vector form
+(the "H" mark plus the "HACKSPACELABS / BUILD • EXPLORE • CONNECT" wordmark). It is
+the same artwork as the PNGs in `~/Developer/Common_Elements`
+(`hsl-logo-full-transparent.png`, `hsl-h-transparent.png`).
+
+Every web logo file is generated from it:
+
+```bash
+python3 branding/generate.py   # needs rsvg-convert (brew install librsvg) and macOS sips
+```
+
+To change the logo later, replace `branding/hsl-logo.svg` and rerun the script.
+The script expects the SVG's first `<g>` to be the mark (in the box 0,0 to
+1000,934) and the wordmark to be `<g fill="#01355D">`. A logo with a different
+layout needs those values updated in `generate.py`.
 
 ## Where each logo lives
 
-### Web app (`web/`)
+### Web app (`web/`): done
 
-| File | Size | Used for |
-|---|---|---|
-| `web/static/favicon.ico` | 48×48 | browser tab icon (`web/src/app.html`) |
-| `web/static/icon.svg` | vector | browser tab icon, modern browsers (`app.html`) |
-| `web/static/apple-icon-180.png` | 180×180 | iOS "Add to Home Screen" icon (`app.html`) |
-| `web/static/manifest-icon-192.maskable.png` | 192×192 | installed PWA icon (`manifest.json`), maskable: keep the mark in the centre 80% |
-| `web/static/manifest-icon-512.maskable.png` | 512×512 | installed PWA icon and splash (`manifest.json`) |
-| `web/static/manifest.json` | — | PWA `name` / `short_name` ("Immich"), only if you rename the app |
+Replaced in place (same name and size as upstream):
+
+| File | Size | Used for | Generated as |
+|---|---|---|---|
+| `web/static/favicon.ico` | 48×48 | browser tab icon (`web/src/app.html`) | mark, transparent |
+| `web/static/icon.svg` | vector | browser tab icon, modern browsers (`app.html`) | mark, transparent |
+| `web/static/apple-icon-180.png` | 180×180 | iOS "Add to Home Screen" icon (`app.html`) | mark at 80% on white |
+| `web/static/manifest-icon-192.maskable.png` | 192×192 | installed PWA icon (`manifest.json`) | mark at 60% on white (maskable safe zone) |
+| `web/static/manifest-icon-512.maskable.png` | 512×512 | installed PWA icon and splash (`manifest.json`) | mark at 60% on white |
+
+Not changed: `web/static/manifest.json` still names the PWA "Immich" (`name`,
+`short_name`). Edit it if you want to rename the app.
 
 **In-app logos come from a package, not this repo.** The top bar, login page,
 onboarding, shared-link pages, error page and upload overlay all use `<Logo>` or
 `immichLogo` from the `@immich/ui` npm package, which bundles its own SVGs
-(`immich-logo.svg`, `immich-logo-inline-light.svg`,
+(`assets/immich-logo.svg`, `immich-logo-inline-light.svg`,
 `immich-logo-inline-dark.svg`, plus stacked and FUTO variants). The places that
 use them:
 
@@ -59,12 +71,27 @@ use them:
 - `web/src/routes/ErrorLayout.svelte`, `web/src/routes/(user)/DragAndDropUploadOverlay.svelte`
 - `web/src/lib/components/shared-components/side-bar/PurchaseInfo.svelte`, `web/src/routes/(user)/buy/SupporterBadge.svelte`
 
-Plan: rather than edit those ~12 Svelte files (each a possible merge conflict),
-put our SVGs in a new `web/src/lib/branding/` folder and add one small Vite
-plugin in `web/vite.config.ts` that sends `@immich/ui`'s logo imports to our
-files. That is one small edit to one upstream file.
+Rather than edit those Svelte files (each a possible merge conflict), the
+`custom:brand-logos` plugin in `web/vite.config.ts` sends `@immich/ui`'s logo
+imports to our files in `web/src/lib/branding/`:
 
-### Server: email templates (`server/src/emails/components/`)
+| `@immich/ui` file | Ours |
+|---|---|
+| `immich-logo.svg` (icon) | `logo.svg`: the mark, square |
+| any `*-dark.svg` variant | `logo-inline-dark.svg`: white wordmark, for dark mode |
+| any other variant (inline, stacked, FUTO) | `logo-inline-light.svg`: navy wordmark |
+
+That plugin plus its one line in the `plugins` list is the only upstream code
+this fork changes. If a future `@immich/ui` renames its logo files, the
+plugin stops matching and the Immich logo comes back. Check the top bar after
+each upstream merge.
+
+The inline logo is wider than Immich's (about 6:1 against 4:1) and keeps the
+"BUILD • EXPLORE • CONNECT" tagline, which is very small at top-bar size. To drop
+the tagline, remove the tagline path from the wordmark group in
+`branding/hsl-logo.svg` and rerun the script.
+
+### Server: email templates (`server/src/emails/components/`): not done
 
 | File | Used for |
 |---|---|
@@ -76,7 +103,7 @@ Emails load the logo from a URL, not from a file, so to rebrand them the inline
 PNG must be hosted somewhere public (for example your own instance's web
 `static/` folder, or any public URL) and the `src=` changed to point at it.
 
-### Mobile app (`mobile/`)
+### Mobile app (`mobile/`): not done
 
 **Source images** in `mobile/assets/`, used directly by the Flutter code:
 
@@ -95,7 +122,8 @@ PNG must be hosted somewhere public (for example your own instance's web
 
 **Generated platform icons.** These are produced from the sources above by
 `dart run flutter_launcher_icons` and `dart run flutter_native_splash:create`
-(run inside `mobile/`); replace the sources, then regenerate:
+(run inside `mobile/`, needs Flutter). To rebrand: render the sources from
+`branding/hsl-logo.svg` (same names and sizes), then regenerate:
 
 - iOS: `mobile/ios/Runner/Assets.xcassets/AppIcon.appiconset/*.png` (16–1024 px) and `LaunchImage.imageset/LaunchImage*.png`
 - Android launcher: `mobile/android/app/src/main/res/mipmap-*/ic_launcher.png`
@@ -112,12 +140,12 @@ You only need the mobile part if you build your own mobile app. The stock
 Immich app from the app stores works with a rebranded server, but it keeps the
 Immich logo.
 
-### Design source files (`design/`)
+### Design source files (`design/`): left alone
 
 `immich-logo.svg/.png`, `immich-logo-inline-{light,dark}.svg/.png`,
 `immich-logo-stacked-{light,dark}.svg/.png`, `immich-text-{light,dark}.png`:
-master artwork for the brand. The app does not load these; replace them so the
-repo's masters match what ships.
+Immich's master artwork. Nothing loads these, so this fork keeps its own master
+in `branding/` and leaves `design/` as upstream has it (fewer merge conflicts).
 
 ### Docs site (`docs/static/img/`): left alone
 
