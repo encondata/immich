@@ -1,14 +1,38 @@
 # Branding (this fork)
 
 This fork changes only Immich's logo and brand marks. Everything else stays as
-upstream (`immich-app/immich`) has it, so new releases merge in cleanly:
+upstream (`immich-app/immich`) has it.
+
+## Branches
+
+| Branch | Based on | Use it for |
+|---|---|---|
+| `custom-branding` | upstream `main` (development, currently 4.0 release candidates) | following upstream development; **don't deploy it to a server running a stable release** (it carries newer database migrations) |
+| `custom-branding-vX.Y.Z` (e.g. `custom-branding-v3.4.2`) | the stable release tag `vX.Y.Z` | **building the image you deploy** |
+
+When Immich publishes a new release, make a new release branch by copying the
+branding commits onto the new tag, then regenerate the images:
+
+```bash
+git fetch upstream --tags
+git switch -c custom-branding-vX.Y.Z vX.Y.Z
+git cherry-pick <the branding commits from custom-branding>   # see: git log upstream/main..custom-branding
+python3 branding/generate.py && git commit -am "Regenerate branding for vX.Y.Z"   # only if it changed anything
+```
+
+If a cherry-pick conflicts on an image or other generated file, take the branding
+version (`git checkout --theirs <file>`) and rerun `generate.py`. If it conflicts on a
+code file, keep upstream's version of the file and redo only the small branding edit
+listed below. **Never take the whole file from another branch.**
+
+To follow upstream development on `custom-branding` instead:
 
 ```bash
 git fetch upstream
 git merge upstream/main
 ```
 
-Branding work lives on the `custom-branding` branch. Whenever possible we
+Whenever possible we
 **replace a file in place** (same path, same name, same pixel size) rather than
 editing code, so a merge from upstream only conflicts if upstream changes that
 same image. New code lives in new files (`branding/`, `web/src/lib/branding/`,
@@ -210,9 +234,38 @@ in `branding/` and leaves `design/` as upstream has it (fewer merge conflicts).
 `logomark-*.svg`: branding for the immich.app documentation website. A
 self-hosted instance does not serve these, so this fork leaves them as they are.
 
-## Deploying the rebranded web app
+## Building and deploying the server image
 
 The official Docker image (`ghcr.io/immich-app/immich-server`) has the stock
-web app built in. To see your logo on your instance, build the server image
-from this fork (`server/Dockerfile`, build context = repo root) and point your
-`docker-compose.yml` at that image instead of the official one.
+web app built in. To see the branding on your instance, build the server image
+from a release branch and point your `docker-compose.yml` at it.
+
+Build from the repo root (on an Apple Silicon Mac, `--platform linux/amd64` builds for an
+Intel/AMD server under emulation, which is slow):
+
+```bash
+docker buildx build --platform linux/amd64 -f server/Dockerfile \
+  --build-arg BUILD_IMAGE=hsl-immich-server:v3.4.2-hsl \
+  --build-arg BUILD_SOURCE_REF=custom-branding-v3.4.2 \
+  --build-arg BUILD_SOURCE_COMMIT=$(git rev-parse --short HEAD) \
+  -t hsl-immich-server:v3.4.2-hsl --load .
+```
+
+Copy the image to the server without a registry:
+
+```bash
+docker save hsl-immich-server:v3.4.2-hsl | gzip > hsl-immich-server-v3.4.2-hsl.tar.gz
+# on the server:
+docker load < hsl-immich-server-v3.4.2-hsl.tar.gz
+```
+
+Then in the server's `docker-compose.yml`, change only the `immich-server` service's image:
+
+```yaml
+  immich-server:
+    image: hsl-immich-server:v3.4.2-hsl   # was ghcr.io/immich-app/immich-server:${IMMICH_VERSION:-release}
+```
+
+Keep `immich-machine-learning`, the database and Redis/Valkey on the official images, on
+the **same Immich version** as the branded server (set `IMMICH_VERSION=v3.4.2` in `.env`).
+Then `docker compose up -d`. To go back, restore the original `image:` line.
