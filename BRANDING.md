@@ -8,10 +8,11 @@ upstream (`immich-app/immich`) has it.
 | Branch | Based on | Use it for |
 |---|---|---|
 | `custom-branding` | upstream `main` (development, currently 4.0 release candidates) | following upstream development; **don't deploy it to a server running a stable release** (it carries newer database migrations) |
-| `custom-branding-vX.Y.Z` (e.g. `custom-branding-v3.4.2`) | the stable release tag `vX.Y.Z` | **building the image you deploy** |
+| `custom-branding-vX.Y.Z` (e.g. `custom-branding-v3.4.2`) | the stable release tag `vX.Y.Z` | **what Slipway deploys** (its `docker/docker-compose.yml` and branding asset, see [Deploying](#deploying)) |
 
 When Immich publishes a new release, make a new release branch by copying the
-branding commits onto the new tag, then regenerate the images:
+branding commits onto the new tag, regenerate the images, then make a new branding
+asset for it ([Making an asset](#making-an-asset-for-a-new-immich-release-or-new-artwork)):
 
 ```bash
 git fetch upstream --tags
@@ -47,6 +48,7 @@ or using `appName` / `brandLogo`). These are the only places a merge can conflic
   `web/src/lib/components/pages/SharedLinkPage.svelte`, `SharedLinkErrorPage.svelte`: tab title
 - `server/src/emails/components/immich.layout.tsx`: email header logo
 - `server/src/repositories/email.repository.ts`: attach the email logo when sending
+- `docker/docker-compose.yml`: `immich-server` runs `hsl-branding/apply.sh` first (see [Deploying](#deploying))
 
 ## Status
 
@@ -234,38 +236,66 @@ in `branding/` and leaves `design/` as upstream has it (fewer merge conflicts).
 `logomark-*.svg`: branding for the immich.app documentation website. A
 self-hosted instance does not serve these, so this fork leaves them as they are.
 
-## Building and deploying the server image
+## Deploying
 
-The official Docker image (`ghcr.io/immich-app/immich-server`) has the stock
-web app built in. To see the branding on your instance, build the server image
-from a release branch and point your `docker-compose.yml` at it.
+Immich is deployed by Slipway as a **Compose instance of this fork**, from
+`docker/docker-compose.yml` on the `custom-branding-vX.Y.Z` branch, exactly as before.
+It still runs the **official** `ghcr.io/immich-app/immich-server` image: nothing is built
+on the server, and the deploy procedure doesn't change.
 
-Build from the repo root (on an Apple Silicon Mac, `--platform linux/amd64` builds for an
-Intel/AMD server under emulation, which is slow):
+The branding is added when the container starts:
+
+1. `docker/hsl-branding/release.env` names a **branding asset**: a `.tar.gz` attached to a
+   GitHub release of this fork, with its SHA-256 and the Immich version it was built for.
+2. `docker/docker-compose.yml` starts `immich-server` through `docker/hsl-branding/apply.sh`
+   (mounted read-only from the deployed repository). The script downloads the asset once
+   into the `hsl-branding-cache` volume, checks the SHA-256, replaces `/build/www` with
+   the branded web app and copies in the changed server files, then starts Immich exactly
+   as the image would (`tini -- /bin/bash -c start.sh`).
+3. If the image is a different Immich version than the asset (for example after
+   `IMMICH_VERSION` moves to a newer release), or the download or checksum fails, it logs
+   why and **starts stock Immich**. It never stops Immich from starting.
+
+See what it did with `docker logs immich_server 2>&1 | grep hsl-branding`:
+
+```text
+[hsl-branding] applied hsl-branding-v3.4.2-r1.tar.gz          # first start after a deploy
+[hsl-branding] already applied (hsl-branding-v3.4.2-r1.tar.gz) # a restart of the same container
+[hsl-branding] this is Immich 3.4.3 but the branding is for 3.4.2: skipped
+[hsl-branding] starting stock Immich
+```
+
+**Keep `IMMICH_VERSION` pinned** (`v3.4.2`, not `release` or `v3`) so an Immich update
+happens when you choose to make a matching asset, not silently. Keep
+`immich-machine-learning` on the same version.
+
+### What the asset holds
+
+| Path | What it is |
+|---|---|
+| `IMMICH_VERSION` | the Immich version it fits, such as `3.4.2` |
+| `www/` | the whole branded web app, built from this branch (logos, name, `privacy.html`) |
+| `server-dist/` | only the server files that differ from the official image: the email layout, the email repository and the `brand-logo` modules |
+
+### Making an asset (for a new Immich release or new artwork)
+
+On the release branch (see [Branches](#branches)):
 
 ```bash
-docker buildx build --platform linux/amd64 -f server/Dockerfile \
-  --build-arg BUILD_IMAGE=hsl-immich-server:v3.4.2-hsl \
-  --build-arg BUILD_SOURCE_REF=custom-branding-v3.4.2 \
-  --build-arg BUILD_SOURCE_COMMIT=$(git rev-parse --short HEAD) \
-  -t hsl-immich-server:v3.4.2-hsl --load .
+# 1. Build the branded server image. It is only the input for the asset, not deployed.
+docker buildx build --platform linux/amd64 -f server/Dockerfile -t hsl-immich-server:v3.4.2-hsl --load .
+
+# 2. Pack what differs from the official image, and point release.env at it.
+OUT_DIR=~/Developer/immich-images branding/make-deploy-asset.sh 3.4.2 r1
+
+# 3. Publish the file under a tag of the same name, then commit and push release.env.
+gh release create hsl-branding-v3.4.2-r1 ~/Developer/immich-images/hsl-branding-v3.4.2-r1.tar.gz \
+  --repo encondata/immich --target custom-branding-v3.4.2 --title "HackSpaceLabs branding for Immich v3.4.2 (r1)"
+git add docker/hsl-branding/release.env && git commit -m "Branding asset hsl-branding-v3.4.2-r1"
 ```
 
-Copy the image to the server without a registry:
+Then deploy as usual. Use a new revision (`r2`, `r3`…) for every new asset, even for the
+same Immich version: a published asset is never replaced, because `release.env` pins its checksum.
 
-```bash
-docker save hsl-immich-server:v3.4.2-hsl | gzip > hsl-immich-server-v3.4.2-hsl.tar.gz
-# on the server:
-docker load < hsl-immich-server-v3.4.2-hsl.tar.gz
-```
-
-Then in the server's `docker-compose.yml`, change only the `immich-server` service's image:
-
-```yaml
-  immich-server:
-    image: hsl-immich-server:v3.4.2-hsl   # was ghcr.io/immich-app/immich-server:${IMMICH_VERSION:-release}
-```
-
-Keep `immich-machine-learning`, the database and Redis/Valkey on the official images, on
-the **same Immich version** as the branded server (set `IMMICH_VERSION=v3.4.2` in `.env`).
-Then `docker compose up -d`. To go back, restore the original `image:` line.
+The asset is built from the same Immich version as the official image it goes into, and
+`make-deploy-asset.sh` refuses to pack if either image reports another version.
