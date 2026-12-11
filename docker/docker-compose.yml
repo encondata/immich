@@ -13,6 +13,10 @@ services:
   immich-server:
     container_name: immich_server
     image: ghcr.io/immich-app/immich-server:${IMMICH_VERSION:-release}
+    # Custom branding (see BRANDING.md): hsl-branding/apply.sh puts the HackSpaceLabs branding in place,
+    # then starts Immich as the image would. It starts stock Immich if the branding doesn't fit this version.
+    entrypoint: ['tini', '--', '/bin/sh', '/hsl-branding/apply.sh']
+    command: ['start.sh']
     # extends:
     #   file: hwaccel.transcoding.yml
     #   service: cpu # set to one of [nvenc, quicksync, rkmpp, vaapi, vaapi-wsl] for accelerated transcoding
@@ -20,6 +24,8 @@ services:
       # Do not edit the next line. If you want to change the media storage location on your system, edit the value of UPLOAD_LOCATION in the .env file
       - ${UPLOAD_LOCATION}:/data
       - /etc/localtime:/etc/localtime:ro
+      - ./hsl-branding:/hsl-branding:ro # custom branding
+      - hsl-branding-cache:/hsl-branding-cache # custom branding
     env_file:
       - .env
     ports:
@@ -76,3 +82,4 @@ services:
 
 volumes:
   model-cache:
+  hsl-branding-cache: # custom branding
