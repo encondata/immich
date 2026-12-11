@@ -26,8 +26,11 @@ services:
       - /etc/localtime:/etc/localtime:ro
       - ./hsl-branding:/hsl-branding:ro # custom branding
       - hsl-branding-cache:/hsl-branding-cache # custom branding
+      - ./plugins:/plugins:ro # custom add-ons: workflow plugins (see ADDONS.md)
     env_file:
       - .env
+    environment:
+      IMMICH_PLUGINS_INSTALL_FOLDER: /plugins # custom add-ons: loaded when IMMICH_ALLOW_EXTERNAL_PLUGINS=true
     ports:
       - '2283:2283'
     depends_on:
@@ -82,6 +85,83 @@ services:
     healthcheck:
       disable: false
 
+  # ---- Custom add-ons (see ADDONS.md). Their settings are environment variables on the
+  # ---- Slipway instance; example.env lists them.
+
+  # Immich Power Tools: bulk cleanup, date offsets, missing locations, merging people.
+  # Reads Immich's Postgres directly, with the same DB credentials as Immich.
+  power-tools:
+    container_name: immich_power_tools
+    image: ghcr.io/immich-power-tools/immich-power-tools:${POWER_TOOLS_VERSION:-latest}
+    environment:
+      IMMICH_URL: http://immich-server:2283
+      EXTERNAL_IMMICH_URL: ${IMMICH_EXTERNAL_URL:-http://localhost:2283}
+      IMMICH_API_KEY: ${POWER_TOOLS_API_KEY:-}
+      DB_HOST: database
+      DB_PORT: 5432
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_DATABASE_NAME: ${DB_DATABASE_NAME}
+      JWT_SECRET: ${POWER_TOOLS_JWT_SECRET:-}
+      SECURE_COOKIE: ${POWER_TOOLS_SECURE_COOKIE:-false}
+      POWER_TOOLS_ENDPOINT_URL: ${POWER_TOOLS_EXTERNAL_URL:-}
+      AI_API_KEY: ${POWER_TOOLS_AI_API_KEY:-}
+      AI_BASE_URL: ${POWER_TOOLS_AI_BASE_URL:-https://api.openai.com/v1}
+      AI_MODEL: ${POWER_TOOLS_AI_MODEL:-gpt-4o-mini}
+    volumes:
+      - power-tools-data:/app/data
+    ports:
+      - '8001:3000'
+    depends_on:
+      - immich-server
+      - database
+    restart: always
+    healthcheck:
+      test: wget -qO- http://127.0.0.1:3000/api/health || exit 1
+      start_period: 20s
+
+  # ImmichFrame: slideshow for a spare monitor or digital frame. Set the Immich URL
+  # (http://immich-server:2283) and its API key on its /admin page; settings are kept
+  # in the immichframe-config volume.
+  immichframe:
+    container_name: immichframe
+    image: ghcr.io/immichframe/immichframe:${IMMICHFRAME_VERSION:-latest}
+    environment:
+      TZ: ${TZ:-Etc/UTC}
+      IMMICHFRAME_ADMIN_PASSWORD: ${IMMICHFRAME_ADMIN_PASSWORD:-}
+    volumes:
+      - immichframe-config:/app/Config
+    ports:
+      - '8080:8080'
+    depends_on:
+      - immich-server
+    restart: on-failure
+
+  # Immich Public Proxy: serves shared links and albums publicly while Immich stays
+  # internal. Read-only, no API key. Set Immich's External domain to IPP_PUBLIC_URL.
+  immich-public-proxy:
+    container_name: immich_public_proxy
+    image: alangrainger/immich-public-proxy:${IPP_VERSION:-latest}
+    environment:
+      IMMICH_URL: http://immich-server:2283
+      PUBLIC_BASE_URL: ${IPP_PUBLIC_URL:-}
+    ports:
+      - '3000:3000'
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges
+    depends_on:
+      - immich-server
+    restart: always
+    healthcheck:
+      test: curl -sf -m 4 http://localhost:3000/share/healthcheck -o /dev/null || exit 1
+      start_period: 10s
+      timeout: 5s
+
 volumes:
   model-cache:
   hsl-branding-cache: # custom branding
+  power-tools-data: # custom add-ons
+  immichframe-config: # custom add-ons
