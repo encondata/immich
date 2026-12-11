@@ -7,8 +7,9 @@ upstream (`immich-app/immich`) has it.
 
 | Branch | Based on | Use it for |
 |---|---|---|
-| `custom-branding` | upstream `main` (development, currently 4.0 release candidates) | following upstream development; **don't deploy it to a server running a stable release** (it carries newer database migrations) |
-| `custom-branding-vX.Y.Z` (e.g. `custom-branding-v3.4.2`) | the stable release tag `vX.Y.Z` | **what Slipway deploys** (its `docker/docker-compose.yml` and branding asset, see [Deploying](#deploying)) |
+| `main` | upstream `main` plus the branding commits | **what Slipway deploys.** Only `docker/docker-compose.yml` and `docker/hsl-branding/` are used: the server runs the official images at `IMMICH_VERSION`, never code built from `main` (see [Deploying](#deploying)) |
+| `custom-branding` | upstream `main` plus the branding commits | the branding work; `main` is fast-forwarded to it |
+| `custom-branding-vX.Y.Z` (e.g. `custom-branding-v3.4.2`) | the stable release tag `vX.Y.Z` | building the branded image that the branding asset for `vX.Y.Z` is made from |
 
 When Immich publishes a new release, make a new release branch by copying the
 branding commits onto the new tag, regenerate the images, then make a new branding
@@ -26,12 +27,18 @@ version (`git checkout --theirs <file>`) and rerun `generate.py`. If it conflict
 code file, keep upstream's version of the file and redo only the small branding edit
 listed below. **Never take the whole file from another branch.**
 
-To follow upstream development on `custom-branding` instead:
+To bring upstream changes into `main` (and `custom-branding`):
 
 ```bash
 git fetch upstream
-git merge upstream/main
+git switch custom-branding && git merge upstream/main
+git push origin custom-branding custom-branding:main
 ```
+
+Then read what changed in `docker/docker-compose.yml`: production runs the pinned
+`IMMICH_VERSION` images with this file, so keep anything the release's own compose
+file needs (for v3.4.2 that is `MACHINE_LEARNING_MODEL_REVISION: v2`, which upstream
+`main` dropped).
 
 Whenever possible we
 **replace a file in place** (same path, same name, same pixel size) rather than
@@ -239,7 +246,7 @@ self-hosted instance does not serve these, so this fork leaves them as they are.
 ## Deploying
 
 Immich is deployed by Slipway as a **Compose instance of this fork**, from
-`docker/docker-compose.yml` on the `custom-branding-vX.Y.Z` branch, exactly as before.
+`docker/docker-compose.yml` on `main`, exactly as before.
 It still runs the **official** `ghcr.io/immich-app/immich-server` image: nothing is built
 on the server, and the deploy procedure doesn't change.
 

@@ -49,6 +49,10 @@ services:
       - model-cache:/cache
     env_file:
       - .env
+    # Custom branding fork: production runs the v3.4.2 images, whose own compose file sets this.
+    # Upstream main dropped it when v2 became the default (4.0). Remove it once IMMICH_VERSION is 4.x.
+    environment:
+      MACHINE_LEARNING_MODEL_REVISION: v2
     restart: always
     healthcheck:
       disable: false
